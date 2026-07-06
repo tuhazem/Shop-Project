@@ -1,0 +1,130 @@
+/* ── Client directory layouts ── */
+.client-id-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.client-id-row .avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-full);
+  background: linear-gradient(135deg, var(--accent-indigo) 0%, #a855f7 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+  font-weight: 700;
+  font-size: 0.88rem;
+  box-shadow: var(--shadow-glow-indigo);
+  flex-shrink: 0;
+}
+
+.client-id-row .avatar.suspended {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-danger);
+  color: var(--accent-red);
+  box-shadow: none;
+}
+
+.client-meta {
+  display: flex;
+  flex-direction: column;
+}
+
+.client-meta .name {
+  font-size: 0.88rem;
+  color: var(--text-primary);
+  line-height: 1.2;
+}
+
+.client-meta .id-tag {
+  color: var(--text-muted);
+}
+
+/* Contact layout details */
+.contact-details {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.contact-item {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+
+.contact-item i {
+  font-size: 0.85rem;
+  opacity: 0.8;
+}
+
+/* Action button configurations */
+.actions-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.35rem;
+}
+
+.btn-restore {
+  padding: 0.4rem 0.85rem !important;
+  font-size: 0.78rem !important;
+  font-weight: 700 !important;
+}
+
+/* Restricted / Suspended Row styling */
+.restricted-row {
+  opacity: 0.65;
+}
+.restricted-row:hover td {
+  background: rgba(239, 68, 68, 0.02) !important;
+}
+
+/* Danger Modal alerts */
+.card-danger-glow {
+  border-color: var(--border-danger) !important;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5), 0 0 30px rgba(239, 68, 68, 0.05) !important;
+}
+
+.modal-header.border-red {
+  border-bottom: 1px solid var(--border-danger);
+}
+
+.alert-danger-box {
+  background: var(--accent-red-muted);
+  border: 1px solid rgba(239, 68, 68, 0.15);
+  border-radius: var(--radius-lg);
+  padding: 1.25rem;
+  line-height: 1.5;
+}
+
+/* Input Icon overrides */
+.modal-body .input-icon-wrapper {
+  position: relative;
+  width: 100%;
+}
+
+.modal-body .input-icon-wrapper i {
+  position: absolute;
+  left: 0.9rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-muted);
+  font-size: 1rem;
+  pointer-events: none;
+}
+
+.modal-body .input-icon-wrapper .input-premium {
+  padding-left: 2.5rem;
+}
+
+/* Responsive elements */
+@media (max-width: 768px) {
+  .contact-details {
+    gap: 0.15rem;
+  }
+}

@@ -1,0 +1,118 @@
+/* ── Orders Aggregates Metrics ── */
+.orders-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 1.5rem;
+  margin-bottom: 2rem;
+}
+
+/* Data Table Alignment utilities */
+.text-right {
+  text-align: right !important;
+}
+
+.btn-download-invoice {
+  padding: 0.4rem 0.85rem !important;
+  font-size: 0.78rem !important;
+  font-weight: 700 !important;
+}
+
+/* Shimmer Loading helpers */
+.table-loading-shimmer {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Create Order Modal Stepper and Alignment */
+.add-item-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.add-item-row .select-premium {
+  flex: 1;
+}
+
+.qty-input {
+  max-width: 80px;
+  text-align: center;
+}
+
+/* Cart draft styling */
+.cart-items-box {
+  padding: 1.25rem;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-default);
+  margin-top: 0.5rem;
+}
+
+.cart-empty-text {
+  padding: 2rem 1rem;
+  line-height: 1.5;
+}
+
+.cart-table-wrapper {
+  max-height: 160px;
+  overflow-y: auto;
+  margin-bottom: 1rem;
+}
+
+.cart-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+
+.cart-table th {
+  text-align: left;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  padding: 0.4rem 0.5rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.cart-table td {
+  padding: 0.5rem;
+  color: var(--text-secondary);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.cart-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.btn-remove {
+  width: 28px !important;
+  height: 28px !important;
+}
+.btn-remove:hover {
+  background: var(--accent-red-muted) !important;
+  border-color: rgba(239, 68, 68, 0.15) !important;
+}
+
+.cart-total-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid var(--border-default);
+  padding-top: 0.75rem;
+  font-weight: 700;
+}
+
+/* Responsive adjustments */
+@media (max-width: 768px) {
+  .add-item-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .qty-input {
+    max-width: 100%;
+  }
+  .cart-table th:nth-child(2), .cart-table td:nth-child(2) {
+    display: none; /* Hide Quantity on very small viewport table */
+  }
+}

@@ -1,0 +1,239 @@
+<div class="page-container fade-in">
+  <!-- Header -->
+  <header class="page-header d-flex justify-content-between align-items-center">
+    <div>
+      <span class="text-mono text-xs text-accent fw-600">CLIENT MANAGEMENT</span>
+      <h1 class="mt-1">Customer Directory</h1>
+      <p class="text-secondary text-sm">Monitor accounts, edit contact parameters, check balance ledgers, and manage access.</p>
+    </div>
+    
+    <button class="btn-premium btn-primary-v2" (click)="openAddModal()">
+      <i class="bi bi-person-plus"></i>
+      <span>Add Customer</span>
+    </button>
+  </header>
+
+  <!-- Control bar -->
+  <div class="catalog-control-bar glass-card mb-2">
+    <div class="search-container">
+      <i class="bi bi-search"></i>
+      <input type="text" placeholder="Search by name or ID..." 
+             [ngModel]="searchTerm" (ngModelChange)="onSearchChange($event)">
+    </div>
+    <div class="badge badge-indigo text-mono">
+      TOTAL CLIENTS: {{ customers.length }}
+    </div>
+  </div>
+
+  <!-- Customer Ledger Table -->
+  <section class="customers-table-wrapper glass-card">
+    @if (isLoadingCustomers) {
+      <!-- Table Shimmer Loader -->
+      <div class="table-loading-shimmer p-2">
+        <div class="skeleton skeleton-title mb-2" style="width: 200px"></div>
+        @for (item of [1,2,3,4,5]; track $index) {
+          <div class="d-flex gap-md mb-1 align-items-center">
+            <div class="skeleton skeleton-avatar"></div>
+            <div class="skeleton skeleton-text" style="width: 25%"></div>
+            <div class="skeleton skeleton-text" style="width: 30%"></div>
+            <div class="skeleton skeleton-text" style="width: 15%"></div>
+            <div class="skeleton skeleton-btn" style="width: 15%; margin-left: auto;"></div>
+          </div>
+        }
+      </div>
+    } @else {
+      @if (customers.length === 0) {
+        <div class="empty-state">
+          <i class="bi bi-people"></i>
+          <h3>No Clients Registered</h3>
+          <p>No billing profiles are currently configured. Click "Add Customer" to provision a new user.</p>
+        </div>
+      } @else {
+        <div style="overflow-x: auto;">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th class="text-mono">Identity</th>
+                <th>Contact Info</th>
+                <th class="text-right">Balance Ledgers</th>
+                <th>Access Status</th>
+                <th class="text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (c of customers; track c.id) {
+                <tr [class.restricted-row]="c.isDeleted">
+                  <td>
+                    <div class="client-id-row">
+                      <div class="avatar" [class.suspended]="c.isDeleted">
+                        {{ c.name.charAt(0).toUpperCase() }}
+                      </div>
+                      <div class="client-meta">
+                        <span class="name fw-600">{{ c.name }}</span>
+                        <span class="id-tag text-mono text-xs">ID: #{{ c.id }}</span>
+                      </div>
+                    </div>
+                  </td>
+                  <td>
+                    <div class="contact-details">
+                      <span class="contact-item">
+                        <i class="bi bi-envelope text-accent"></i>
+                        <span>{{ c.email || 'No email registered' }}</span>
+                      </span>
+                      <span class="contact-item">
+                        <i class="bi bi-telephone text-accent"></i>
+                        <span>{{ c.phone || 'No phone registered' }}</span>
+                      </span>
+                    </div>
+                  </td>
+                  <td class="text-right text-mono fw-700" [class.text-success]="c.balance > 0 && !c.isDeleted" [class.text-muted]="c.isDeleted">
+                    EGP {{ c.balance | number:'1.2-2' }}
+                  </td>
+                  <td>
+                    <span class="badge" [class.badge-emerald]="!c.isDeleted" [class.badge-red]="c.isDeleted">
+                      <i class="bi" [class.bi-person-check-fill]="!c.isDeleted" [class.bi-person-x-fill]="c.isDeleted"></i>
+                      <span>{{ c.isDeleted ? 'Restricted' : 'Active' }}</span>
+                    </span>
+                  </td>
+                  <td class="text-right">
+                    <div class="actions-row">
+                      @if (!c.isDeleted) {
+                        <button class="btn-icon" (click)="openEditModal(c)" title="Edit Profile">
+                          <i class="bi bi-pencil-square text-accent"></i>
+                        </button>
+                        <button class="btn-icon" (click)="triggerDelete(c)" title="Suspend Account">
+                          <i class="bi bi-trash-fill text-danger"></i>
+                        </button>
+                      } @else {
+                        <button class="btn-premium btn-ghost btn-restore" (click)="onRestore(c)" [disabled]="isActionInProgress">
+                          <i class="bi bi-arrow-counterclockwise"></i>
+                          <span>Restore Access</span>
+                        </button>
+                      }
+                    </div>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    }
+  </section>
+</div>
+
+<!-- Custom Glass Modal for Add/Edit operations -->
+@if (isModalOpen) {
+  <div class="modal-overlay" (click)="closeModal()">
+    <div class="modal-panel" (click)="$event.stopPropagation()">
+      <header class="modal-header">
+        <h3 class="text-mono">{{ isEditMode ? 'Update Billing Profile' : 'Configure New Client' }}</h3>
+        <button class="btn-icon" (click)="closeModal()" aria-label="Close modal">
+          <i class="bi bi-x-lg"></i>
+        </button>
+      </header>
+
+      <form #customerForm="ngForm" (ngSubmit)="saveCustomer()">
+        <div class="modal-body">
+          <div class="form-group">
+            <label class="form-label">Full Name</label>
+            <div class="input-icon-wrapper">
+              <i class="bi bi-person"></i>
+              <input type="text" name="name" class="input-premium" 
+                     placeholder="Hazem Mohamed" [(ngModel)]="newCustomer.name" required 
+                     #nameVal="ngModel" [class.is-invalid]="nameVal.invalid && nameVal.touched">
+            </div>
+            @if (nameVal.invalid && nameVal.touched) {
+              <div class="error-message text-xs">Full Name is required.</div>
+            }
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Email Address</label>
+            <div class="input-icon-wrapper">
+              <i class="bi bi-envelope"></i>
+              <input type="email" name="email" class="input-premium" 
+                     placeholder="name@example.com" [(ngModel)]="newCustomer.email" 
+                     #emailVal="ngModel" email [class.is-invalid]="emailVal.invalid && emailVal.touched">
+            </div>
+            @if (emailVal.invalid && emailVal.touched) {
+              <div class="error-message text-xs">Please provide a valid email format.</div>
+            }
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Phone Number</label>
+            <div class="input-icon-wrapper">
+              <i class="bi bi-telephone"></i>
+              <input type="text" name="phone" class="input-premium" 
+                     placeholder="01234567890" [(ngModel)]="newCustomer.phone" required 
+                     #phoneVal="ngModel" [class.is-invalid]="phoneVal.invalid && phoneVal.touched">
+            </div>
+            @if (phoneVal.invalid && phoneVal.touched) {
+              <div class="error-message text-xs">Phone Number is required.</div>
+            }
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn-premium btn-ghost" (click)="closeModal()" [disabled]="isSavingCustomer">
+            <span>Cancel</span>
+          </button>
+          <button type="submit" class="btn-premium btn-primary-v2" 
+                  [disabled]="!customerForm.valid || isSavingCustomer">
+            @if (isSavingCustomer) {
+              <div class="spinner spinner-sm"></div>
+              <span>Saving parameters...</span>
+            } @else {
+              <i class="bi bi-check-circle"></i>
+              <span>{{ isEditMode ? 'Update Account' : 'Provision Account' }}</span>
+            }
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+}
+
+<!-- Custom Danger modal for Soft-delete account suspension -->
+@if (isDeleteModalOpen && customerToDelete) {
+  <div class="modal-overlay" (click)="closeDeleteModal()">
+    <div class="modal-panel card-danger-glow" (click)="$event.stopPropagation()">
+      <header class="modal-header border-red">
+        <h3 class="text-mono text-danger">Suspend Client Access</h3>
+        <button class="btn-icon" (click)="closeDeleteModal()" aria-label="Close modal">
+          <i class="bi bi-x-lg"></i>
+        </button>
+      </header>
+
+      <div class="modal-body">
+        <div class="alert-danger-box d-flex gap-md">
+          <i class="bi bi-exclamation-triangle-fill text-danger" style="font-size: 1.5rem;"></i>
+          <div>
+            <h4 class="fw-700 text-sm mb-1">Confirm Soft-Deletion</h4>
+            <p class="text-secondary text-sm">
+              You are about to soft-delete the billing profile for 
+              <strong class="text-primary">{{ customerToDelete.name }}</strong> (ID: #{{ customerToDelete.id }}).
+              This will suspend their transaction settlement privileges and mark their records as restricted.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <footer class="modal-footer">
+        <button type="button" class="btn-premium btn-ghost" (click)="closeDeleteModal()" [disabled]="isActionInProgress">
+          <span>Cancel</span>
+        </button>
+        <button type="button" class="btn-premium btn-danger-v2" (click)="confirmDelete()" [disabled]="isActionInProgress">
+          @if (isActionInProgress) {
+            <div class="spinner spinner-sm"></div>
+            <span>Suspending account...</span>
+          } @else {
+            <i class="bi bi-shield-x"></i>
+            <span>Confirm Suspension</span>
+          }
+        </button>
+      </footer>
+    </div>
+  </div>
+}
