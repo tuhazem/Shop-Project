@@ -11,17 +11,17 @@ ENV ASPNETCORE_URLS=http://+:8080
 ENV ASPNETCORE_HTTP_PORTS=8080
 ENV DOTNET_RUNNING_IN_CONTAINER=true
 
-# Security: Run as non-root user (built into .NET 8/9 images)
+# Security: Run as non-root user
 USER $APP_UID
 
 # ==========================================
-# 2. SDK Build Image (Layer Caching Enabled)
+# 2. SDK Build & Publish Image
 # ==========================================
-FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:9.0 AS publish
 ARG BUILD_CONFIGURATION=Release
 WORKDIR /src
 
-# Step A: Copy csproj files separately to maximize Docker layer caching
+# Step A: Copy csproj files separately for optimal Docker layer caching
 COPY ["ShopProject.sln", "./"]
 COPY ["ShopProject.Domain/ShopProject.Domain.csproj", "ShopProject.Domain/"]
 COPY ["ShopProject.Application/ShopProject.Application.csproj", "ShopProject.Application/"]
@@ -32,20 +32,13 @@ COPY ["ShopApp.Application.Tests/ShopApp.Application.Tests.csproj", "ShopApp.App
 # Step B: Restore NuGet dependencies
 RUN dotnet restore "ShopProject.sln"
 
-# Step C: Copy remaining source code and build
+# Step C: Copy source code and publish
 COPY . .
 WORKDIR "/src/ShopProject.API"
-RUN dotnet build "ShopProject.API.csproj" -c $BUILD_CONFIGURATION -o /app/build --no-restore
+RUN dotnet publish "ShopProject.API.csproj" -c $BUILD_CONFIGURATION -o /app/publish /p:UseAppHost=false --no-restore
 
 # ==========================================
-# 3. Publish Stage
-# ==========================================
-FROM build AS publish
-ARG BUILD_CONFIGURATION=Release
-RUN dotnet publish "ShopProject.API.csproj" -c $BUILD_CONFIGURATION -o /app/publish /p:UseAppHost=false --no-build
-
-# ==========================================
-# 4. Final Production Runtime Image
+# 3. Final Production Runtime Image
 # ==========================================
 FROM base AS final
 WORKDIR /app
