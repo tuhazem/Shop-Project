@@ -1,34 +1,47 @@
-﻿using AutoMapper;
+using AutoMapper;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using ShopProject.Application.Common.Interfaces;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
+using ShopProject.Domain.Entities;
+using ShopProject.Domain.Exceptions;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace ShopProject.Application.Features.Products
 {
-    public record GetProductByIdQuery(int id) : IRequest<ProductDTO>;
+    public record GetProductByIdQuery(int Id) : IRequest<ProductDTO>;
 
     public class GetProductByIdHandler : IRequestHandler<GetProductByIdQuery, ProductDTO>
     {
-        private readonly IApplicationDbContext context;
-        private readonly IMapper mapper;
+        private readonly IApplicationDbContext _context;
 
-        public GetProductByIdHandler(IApplicationDbContext context , IMapper mapper)
+        public GetProductByIdHandler(IApplicationDbContext context)
         {
-            this.context = context;
-            this.mapper = mapper;
+            _context = context;
         }
 
         public async Task<ProductDTO> Handle(GetProductByIdQuery request, CancellationToken cancellationToken)
         {
-            var product = await context.Products.Include(c=> c.Category).FirstOrDefaultAsync(p => p.Id == request.id , cancellationToken);
-            return mapper.Map<ProductDTO>(product);
+            var product = await _context.Products
+                .AsNoTracking()
+                .Include(c => c.Category)
+                .FirstOrDefaultAsync(p => p.Id == request.Id, cancellationToken);
+
+            if (product == null)
+            {
+                throw new NotFoundException(nameof(Product), request.Id);
+            }
+
+            return new ProductDTO(
+                product.Id,
+                product.Name,
+                product.Description,
+                product.Price,
+                product.CategoryId,
+                product.Category?.Name ?? string.Empty,
+                product.Stock,
+                product.Barcode
+            );
         }
     }
-
-
 }

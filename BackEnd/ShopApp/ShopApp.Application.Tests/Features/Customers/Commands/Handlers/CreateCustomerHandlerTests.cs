@@ -1,9 +1,11 @@
+using FluentAssertions;
 using Moq;
 using ShopProject.Application.Common.Interfaces;
 using ShopProject.Application.Features.Customers.Commands;
 using ShopProject.Application.Features.Customers.Commands.Handlers;
 using ShopProject.Domain.Entities;
-using FluentAssertions;
+using System.Threading;
+using System.Threading.Tasks;
 using Xunit;
 
 namespace ShopApp.Application.Tests.Features.Customers.Commands.Handlers
@@ -33,7 +35,7 @@ namespace ShopApp.Application.Tests.Features.Customers.Commands.Handlers
                 Phone = "123456789" 
             };
 
-            _uowMock.Setup(u => u.CompleteAsync()).ReturnsAsync(1);
+            _uowMock.Setup(u => u.CompleteAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
             // Act
             var result = await _handler.Handle(command, CancellationToken.None);
@@ -42,9 +44,9 @@ namespace ShopApp.Application.Tests.Features.Customers.Commands.Handlers
             _customerRepoMock.Verify(r => r.AddAsync(It.Is<Customer>(c => 
                 c.Name == command.Name && 
                 c.Email == command.Email && 
-                c.Phone == command.Phone)), Times.Once);
+                c.Phone == command.Phone), It.IsAny<CancellationToken>()), Times.Once);
             
-            _uowMock.Verify(u => u.CompleteAsync(), Times.Once);
+            _uowMock.Verify(u => u.CompleteAsync(It.IsAny<CancellationToken>()), Times.Once);
             result.Should().Be(0); // ID is 0 because it's not set by mock
         }
     }

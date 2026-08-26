@@ -1,28 +1,30 @@
-﻿using MediatR;
+using MediatR;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using ShopProject.Application.Common.DTOs;
+using ShopProject.Application.Common.Models;
 using ShopProject.Application.Features.Dashboard;
+using System.Threading.Tasks;
 
 namespace ShopProject.API.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [Authorize(Roles = "Admin")]
     public class AdminController : ControllerBase
     {
-        private readonly IMediator mediator;
+        private readonly IMediator _mediator;
 
         public AdminController(IMediator mediator)
         {
-            this.mediator = mediator;
+            _mediator = mediator;
         }
 
         [HttpGet("dashboard-status")]
-        [Authorize(Roles = "Admin")]
-        public async Task<IActionResult> GetDashboardStatus() {
-
-            var status = await mediator.Send(new GetDashboardStatsQuery());
-            return Ok(status);
+        public async Task<ActionResult<Result<DashboardStatsDto>>> GetDashboardStatus()
+        {
+            var status = await _mediator.Send(new GetDashboardStatsQuery());
+            return Ok(Result<DashboardStatsDto>.Success(status));
         }
     }
 }

@@ -1,9 +1,12 @@
-﻿using MediatR;
-using Microsoft.AspNetCore.Http;
+using MediatR;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using ShopProject.Application.Common.Models;
 using ShopProject.Application.Features.Categories;
 using ShopProject.Application.Features.Categories.Commands;
 using ShopProject.Application.Features.Categories.Queries;
+using System.Collections.Generic;
+using System.Threading.Tasks;
 
 namespace ShopProject.API.Controllers
 {
@@ -11,56 +14,54 @@ namespace ShopProject.API.Controllers
     [ApiController]
     public class CategoryController : ControllerBase
     {
-        private readonly IMediator mediator;
+        private readonly IMediator _mediator;
 
         public CategoryController(IMediator mediator)
         {
-            this.mediator = mediator;
-        }
-
-        [HttpPost]
-        public async Task<ActionResult<int>> CreateCategory(CreateCategoryCommand command)
-        {
-
-            return await mediator.Send(command);
-
+            _mediator = mediator;
         }
 
         [HttpGet]
-        public async Task<ActionResult<List<CategoryDTO>>> GetAllCategories()
+        public async Task<ActionResult<Result<List<CategoryDTO>>>> GetAll()
         {
-            return await mediator.Send(new GetCategoriesQuery());
+            var result = await _mediator.Send(new GetCategoriesQuery());
+            return Ok(Result<List<CategoryDTO>>.Success(result));
         }
 
         [HttpGet("{id:int}")]
-        public async Task<ActionResult<CategoryDTO>> GetCategoryById(int id)
+        public async Task<ActionResult<Result<CategoryDTO>>> GetById(int id)
         {
-            var result = await mediator.Send(new GetCategoryByIdQuery(id));
-            if (result == null)
-            {
-                return NotFound();
-            }
-            return Ok(result);
-
+            var result = await _mediator.Send(new GetCategoryByIdQuery(id));
+            return Ok(Result<CategoryDTO>.Success(result));
         }
 
-        [HttpDelete("{id:int}")]
-        public async Task<ActionResult> DeleteCategory(int id)
+        [Authorize(Roles = "Admin")]
+        [HttpPost]
+        public async Task<ActionResult<Result<int>>> Create([FromBody] CreateCategoryCommand command)
         {
-            await mediator.Send(new DeleteCategoryCommand(id));
-            return NoContent();
+            var result = await _mediator.Send(command);
+            return Ok(Result<int>.Success(result, "Category created successfully.", 201));
         }
 
-
+        [Authorize(Roles = "Admin")]
         [HttpPut("{id:int}")]
-        public async Task<ActionResult<bool>> UpdateCategory(int id, UpdateCategoryCommand command)
+        public async Task<ActionResult<Result<bool>>> Update(int id, [FromBody] UpdateCategoryCommand command)
         {
             if (id != command.Id)
             {
-                return BadRequest();
+                return BadRequest(Result<bool>.Failure("Id in URL does not match Id in request body."));
             }
-            await mediator.Send(command);
-            return NoContent();
+
+            var result = await _mediator.Send(command);
+            return Ok(Result<bool>.Success(result, "Category updated successfully."));
+        }
+
+        [Authorize(Roles = "Admin")]
+        [HttpDelete("{id:int}")]
+        public async Task<ActionResult<Result>> Delete(int id)
+        {
+            await _mediator.Send(new DeleteCategoryCommand(id));
+            return Ok(Result.Success("Category deleted successfully."));
         }
     }
 }

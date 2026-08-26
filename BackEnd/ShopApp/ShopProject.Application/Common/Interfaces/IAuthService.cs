@@ -1,8 +1,4 @@
-﻿using ShopProject.Application.Common.Models;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
+using ShopProject.Application.Common.Models;
 using System.Threading.Tasks;
 
 namespace ShopProject.Application.Common.Interfaces
@@ -11,5 +7,7 @@ namespace ShopProject.Application.Common.Interfaces
     {
         Task<AuthModel> GetTokenAsync(LoginModel model);
         Task<AuthModel> RegisterAsync(RegisterModel model);
+        Task<AuthModel> RefreshTokenAsync(string token);
+        Task<bool> RevokeTokenAsync(string token);
     }
 }

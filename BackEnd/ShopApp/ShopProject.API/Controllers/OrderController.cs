@@ -1,72 +1,59 @@
-﻿using MediatR;
-using Microsoft.AspNetCore.Http;
+using MediatR;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using ShopProject.Application.Common.Models;
 using ShopProject.Application.Features.Orders;
 using ShopProject.Application.Features.Orders.Command;
-using ShopProject.Domain.Entities;
+using System.Collections.Generic;
+using System.Threading.Tasks;
 
 namespace ShopProject.API.Controllers
 {
+    [Authorize]
     [Route("api/[controller]")]
     [ApiController]
     public class OrderController : ControllerBase
     {
-        private readonly IMediator mediator;
+        private readonly IMediator _mediator;
 
         public OrderController(IMediator mediator)
         {
-            this.mediator = mediator;
+            _mediator = mediator;
         }
-
 
         [HttpPost]
-        public async Task<IActionResult> CreateOrder([FromBody] CreateOrderCommand createOrder)
+        public async Task<ActionResult<Result<int>>> CreateOrder(
+            [FromBody] CreateOrderCommand createOrder,
+            [FromHeader(Name = "Idempotency-Key")] string? idempotencyKeyHeader = null)
         {
-
-            try
+            if (string.IsNullOrWhiteSpace(createOrder.IdempotencyKey) && !string.IsNullOrWhiteSpace(idempotencyKeyHeader))
             {
-                var order = await mediator.Send(createOrder);
-                return Ok(new { Message = "Order created successfully!", OrderId = order });
+                createOrder.IdempotencyKey = idempotencyKeyHeader;
+            }
 
-            }
-            catch (Exception ex)
-            {
-                return BadRequest(ex.Message);
-            }
+            var orderId = await _mediator.Send(createOrder);
+            return Ok(Result<int>.Success(orderId, "Order created successfully.", 201));
         }
 
-        [HttpGet("GetAll")]
-        public async Task<IActionResult> GetAllOrders()
+        [HttpGet("all")]
+        public async Task<ActionResult<Result<IEnumerable<OrderDto>>>> GetAllOrders()
         {
-            try
-            {
-                var orders = await mediator.Send(new GetAllOrderQuery());
-                return Ok(orders);
-            }
-            catch (Exception ex)
-            {
-                return BadRequest(ex.Message);
-            }
+            var orders = await _mediator.Send(new GetAllOrderQuery());
+            return Ok(Result<IEnumerable<OrderDto>>.Success(orders));
+        }
+
+        [HttpGet]
+        public async Task<ActionResult<Result<PagedResult<OrderDto>>>> GetPagedOrders([FromQuery] GetOrdersWithPaginationQuery query)
+        {
+            var result = await _mediator.Send(query);
+            return Ok(Result<PagedResult<OrderDto>>.Success(result));
         }
 
         [HttpGet("{id:int}")]
-        public async Task<IActionResult> GetOrderById(int id)
+        public async Task<ActionResult<Result<OrderDto>>> GetOrderById(int id)
         {
-            try
-            {
-                var order = await mediator.Send(new GetOrderByIdQuery(id));
-                if (order == null)
-                {
-                    return NotFound();
-                }
-                return Ok(order);
-            }
-            catch (Exception ex)
-            {
-                return BadRequest(ex.Message);
-            }
-
-
+            var order = await _mediator.Send(new GetOrderByIdQuery(id));
+            return Ok(Result<OrderDto>.Success(order));
         }
     }
 }

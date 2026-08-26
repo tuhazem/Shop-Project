@@ -1,90 +1,156 @@
-﻿using MediatR;
-using Microsoft.AspNetCore.SignalR;
+using MediatR;
 using Microsoft.EntityFrameworkCore;
 using ShopProject.Application.Common.Interfaces;
 using ShopProject.Domain.Entities;
+using ShopProject.Domain.Enums;
+using ShopProject.Domain.Exceptions;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace ShopProject.Application.Features.Orders.Command.Handlers
 {
     public class CreateOrderHandler : IRequestHandler<CreateOrderCommand, int>
     {
-        private readonly IUnitOfWork uow;
-        private readonly IStockNotificationService notificationService;
+        private readonly IUnitOfWork _uow;
+        private readonly IStockNotificationService _notificationService;
+        private readonly ICacheService _cacheService;
 
-        public CreateOrderHandler(IUnitOfWork _uow , IStockNotificationService notificationService )
+        public CreateOrderHandler(
+            IUnitOfWork uow, 
+            IStockNotificationService notificationService,
+            ICacheService cacheService)
         {
-            uow = _uow;
-            this.notificationService = notificationService;
+            _uow = uow;
+            _notificationService = notificationService;
+            _cacheService = cacheService;
         }
 
         public async Task<int> Handle(CreateOrderCommand request, CancellationToken cancellationToken)
         {
-            var order = new Order
+            // 1. Idempotency check: Return existing order if identical key was already submitted
+            if (!string.IsNullOrWhiteSpace(request.IdempotencyKey))
             {
+                var existingOrder = await _uow.Orders.GetQueryable()
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(o => o.IdempotencyKey == request.IdempotencyKey, cancellationToken);
 
-                CustomerId = request.CustomerId,
-                OrderDate = DateTime.Now,
-                OrderItems = new List<OrderItem>()
-            };
-
-            decimal TotalPrice = 0;
-            var updatedProducts = new List<Product>();
-            foreach (var itemRequest in request.Items) { 
-            
-                var product = await uow.Products.GetByIdAsync(itemRequest.ProductId);
-                if (product == null || product.Stock < itemRequest.Quantity) {
-
-                    throw new Exception($"{product.Name} is Out OF Stock");
-                }
-
-                var orderItems = new OrderItem
+                if (existingOrder != null)
                 {
-                    ProductId = itemRequest.ProductId,
-                    Quantity = itemRequest.Quantity,
-                    UnitPrice = product.Price,
-                };
-
-                order.OrderItems.Add(orderItems);
-                TotalPrice += (orderItems.Quantity * orderItems.UnitPrice);
-
-                product.Stock -= itemRequest.Quantity;
-
-                uow.Products.Update(product);
-                updatedProducts.Add(product);
-
-            }
-
-            if(!string.IsNullOrEmpty(request.DiscountCode))
-            {
-                var discount = await uow.Discount.GetQueryable()
-                    .FirstOrDefaultAsync(d => d.Code == request.DiscountCode && d.Active, cancellationToken);
-                if (discount != null && discount.ExpiryDate >= DateTime.Now) { 
-                    
-                    order.DiscountId = discount.Id;
-                    TotalPrice -= (TotalPrice * discount.Precentage);
+                    return existingOrder.Id;
                 }
             }
 
-            order.TotalPrice = TotalPrice;
-
-            await uow.Orders.AddAsync(order);
-            await uow.CompleteAsync();
-
-            foreach (var item in updatedProducts )
+            // 2. Validate Customer
+            var customer = await _uow.Customers.GetByIdAsync(request.CustomerId, cancellationToken);
+            if (customer == null || customer.IsDeleted)
             {
-                await notificationService.NotifyStockUpdateAsync(item.Id, item.Name, item.Stock , cancellationToken);
-
+                throw new NotFoundException(nameof(Customer), request.CustomerId);
             }
 
-            return order.Id;
-            
+            // 3. Execute within transactional boundary with concurrency handling
+            var updatedProducts = new List<Product>();
+            int orderId = 0;
 
+            const int maxConcurrencyRetries = 3;
+            for (int retry = 0; retry < maxConcurrencyRetries; retry++)
+            {
+                try
+                {
+                    orderId = await _uow.ExecuteInTransactionAsync(async () =>
+                    {
+                        updatedProducts.Clear();
 
+                        var order = new Order
+                        {
+                            CustomerId = request.CustomerId,
+                            OrderDate = DateTime.UtcNow,
+                            Status = OrderStatus.Pending,
+                            PaymentStatus = PaymentStatus.Unpaid,
+                            IdempotencyKey = request.IdempotencyKey
+                        };
+
+                        // Process and deduct items
+                        foreach (var itemRequest in request.Items)
+                        {
+                            var product = await _uow.Products.GetByIdAsync(itemRequest.ProductId, cancellationToken);
+                            if (product == null)
+                            {
+                                throw new NotFoundException(nameof(Product), itemRequest.ProductId);
+                            }
+
+                            // Domain method validates stock availability and decrements
+                            order.AddItem(product, itemRequest.Quantity);
+                            _uow.Products.Update(product);
+                            updatedProducts.Add(product);
+                        }
+
+                        // Process Discount if provided
+                        if (!string.IsNullOrWhiteSpace(request.DiscountCode))
+                        {
+                            var normalizedCode = request.DiscountCode.Trim().ToUpperInvariant();
+                            var discount = await _uow.Discount.GetQueryable()
+                                .FirstOrDefaultAsync(d => d.Code.ToUpper() == normalizedCode, cancellationToken);
+
+                            if (discount == null || !discount.IsValid())
+                            {
+                                throw new BadRequestException($"Discount coupon '{request.DiscountCode}' is invalid, inactive, or expired.");
+                            }
+
+                            // Verify customer single-use restriction
+                            var hasUsedDiscount = await _uow.CustomerDiscountUsages.GetQueryable()
+                                .AnyAsync(u => u.CustomerId == request.CustomerId && u.DiscountId == discount.Id, cancellationToken);
+
+                            if (hasUsedDiscount)
+                            {
+                                throw new BadRequestException($"Customer has already redeemed discount coupon '{discount.Code}'.");
+                            }
+
+                            order.ApplyDiscount(discount);
+                            _uow.Discount.Update(discount);
+
+                            var discountUsage = new CustomerDiscountUsage
+                            {
+                                CustomerId = customer.Id,
+                                DiscountId = discount.Id,
+                                Order = order,
+                                UsedAt = DateTime.UtcNow
+                            };
+                            await _uow.CustomerDiscountUsages.AddAsync(discountUsage, cancellationToken);
+                        }
+
+                        await _uow.Orders.AddAsync(order, cancellationToken);
+                        await _uow.CompleteAsync(cancellationToken);
+
+                        return order.Id;
+                    }, cancellationToken);
+
+                    // Successfully committed transaction
+                    break;
+                }
+                catch (DbUpdateConcurrencyException) when (retry < maxConcurrencyRetries - 1)
+                {
+                    // Concurrency conflict occurred on stock or coupon, retry attempt
+                    await Task.Delay(50 * (retry + 1), cancellationToken);
+                }
+                catch (DbUpdateConcurrencyException ex)
+                {
+                    throw new ConcurrencyConflictException("Another transaction modified the inventory concurrently. Please retry checkout.", ex);
+                }
+            }
+
+            // Invalidate Product catalog cache
+            await _cacheService.RemoveByPrefixAsync("products_", cancellationToken);
+
+            // Broadcast real-time stock updates to clients
+            foreach (var prod in updatedProducts)
+            {
+                await _notificationService.NotifyStockUpdateAsync(prod.Id, prod.Name, prod.Stock, cancellationToken);
+            }
+
+            return orderId;
         }
     }
 }

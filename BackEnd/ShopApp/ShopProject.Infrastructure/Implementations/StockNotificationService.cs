@@ -1,30 +1,25 @@
-﻿using Microsoft.AspNetCore.SignalR;
+using Microsoft.AspNetCore.SignalR;
 using ShopProject.Application.Common.Interfaces;
 using ShopProject.Infrastructure.Hubs;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace ShopProject.Infrastructure.Implementations
 {
     public class StockNotificationService : IStockNotificationService
     {
-        private readonly IHubContext<StockHub> _hubContext;
+        private readonly IHubContext<StockHub, IStockHubClient> _hubContext;
 
-        public StockNotificationService(IHubContext<StockHub> hubContext)
+        public StockNotificationService(IHubContext<StockHub, IStockHubClient> hubContext)
         {
-            this._hubContext = hubContext;
+            _hubContext = hubContext;
         }
-        public Task NotifyStockUpdateAsync(int productId, string productName, int newStock, CancellationToken cancellationToken)
+
+        public async Task NotifyStockUpdateAsync(int productId, string productName, int newStock, CancellationToken cancellationToken = default)
         {
-            return _hubContext.Clients.All.SendAsync("ReceiveStockUpdate", new
-            {
-                ProductId = productId,
-                ProductName = productName,
-                NewStock = newStock
-            }, cancellationToken);
+            // Send both to general subscribers and specific product group
+            await _hubContext.Clients.All.ReceiveStockUpdate(productId, productName, newStock);
+            await _hubContext.Clients.Group($"Product_{productId}").ReceiveStockUpdate(productId, productName, newStock);
         }
     }
 }

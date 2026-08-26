@@ -1,0 +1,65 @@
+## ==========================================
+## 1. Visual Studio / JetBrains Rider / VS Code
+## ==========================================
+.vs/
+.vscode/
+.idea/
+*.user
+*.userosscache
+*.suo
+*.sln.docstates
+*.userprefs
+*.DotSettings.user
+
+## ==========================================
+## 2. .NET Build Output & Artifacts
+## ==========================================
+[Bb]in/
+[Oo]bj/
+[Oo]ut/
+[Dd]ebug/
+[Rr]elease/
+[Tt]est[Rr]esult*/
+[Bb]uild[Ll]og.*
+TestResults/
+*.log
+*.tmp
+*.pdb
+artifacts/
+publish/
+
+## ==========================================
+## 3. Database & Local Storage Files
+## ==========================================
+*.mdf
+*.ldf
+*.ndf
+*.db
+*.sqlite
+*.sqlite3
+
+## ==========================================
+## 4. Environment & Secrets
+## ==========================================
+.env
+.env.*
+!.env.example
+appsettings.Development.json
+appsettings.Local.json
+*.publishsettings
+
+## ==========================================
+## 5. Frontend & Node.js (if applicable)
+## ==========================================
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.angular/
+dist/
+
+## ==========================================
+## 6. Docker & OS Artifacts
+## ==========================================
+.DS_Store
+Thumbs.db

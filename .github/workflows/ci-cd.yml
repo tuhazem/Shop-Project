@@ -1,0 +1,119 @@
+name: CI/CD Pipeline - ShopProject Backend
+
+on:
+  push:
+    branches:
+      - main
+      - master
+      - develop
+    tags:
+      - 'v*.*.*'
+  pull_request:
+    branches:
+      - main
+      - master
+      - develop
+
+env:
+  DOTNET_VERSION: '9.0.x'
+  SOLUTION_PATH: 'BackEnd/ShopApp/ShopProject.sln'
+  TEST_PROJECT_PATH: 'BackEnd/ShopApp/ShopApp.Application.Tests/ShopApp.Application.Tests.csproj'
+  DOCKER_CONTEXT: 'BackEnd/ShopApp'
+  REGISTRY: 'ghcr.io'
+  IMAGE_NAME: '${{ github.repository }}-api'
+
+jobs:
+  # ==========================================
+  # 1. CI Stage: Build & Test Verification
+  # ==========================================
+  build-and-test:
+    name: 🧪 Build & Test (.NET 9)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 📥 Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: ⚙️ Setup .NET ${{ env.DOTNET_VERSION }}
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: 📦 Cache NuGet Packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj', '**/packages.lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
+
+      - name: 🔄 Restore NuGet Dependencies
+        run: dotnet restore ${{ env.SOLUTION_PATH }}
+
+      - name: 🔨 Build Solution (Release Mode)
+        run: dotnet build ${{ env.SOLUTION_PATH }} -c Release --no-restore --warnaserror
+
+      - name: 🧪 Execute Unit & Concurrency Tests
+        run: >
+          dotnet test ${{ env.TEST_PROJECT_PATH }}
+          -c Release
+          --no-build
+          --verbosity normal
+          --collect:"XPlat Code Coverage"
+          --results-directory ./TestResults
+          --logger "trx;LogFileName=test_results.trx"
+
+      - name: 📊 Upload Test Results Artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: ./TestResults
+
+  # ==========================================
+  # 2. CD Stage: Containerize & Push (Main Only)
+  # ==========================================
+  docker-build-and-push:
+    name: 🐳 Docker Build & Push
+    needs: build-and-test
+    if: (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: 📥 Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: 🔧 Set up Docker Buildx
+        uses: actions/setup-buildx-action@v3
+
+      - name: 🔑 Log in to GitHub Container Registry (GHCR)
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 🏷️ Extract Docker Metadata (Tags & Labels)
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha,format=short,prefix=sha-
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+
+      - name: 🚀 Build and Push Multi-Stage Docker Image
+        uses: docker/build-push-action@v5
+        with:
+          context: ${{ env.DOCKER_CONTEXT }}
+          file: ${{ env.DOCKER_CONTEXT }}/Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

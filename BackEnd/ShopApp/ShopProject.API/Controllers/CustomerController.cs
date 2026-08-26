@@ -1,75 +1,79 @@
-﻿using MediatR;
-using Microsoft.AspNetCore.Http;
+using MediatR;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using ShopProject.Application.Common.Models;
 using ShopProject.Application.Features.Customers.Commands;
 using ShopProject.Application.Features.Customers.Queries;
+using System.Collections.Generic;
+using System.Threading.Tasks;
 
 namespace ShopProject.API.Controllers
 {
+    [Authorize]
     [Route("api/[controller]")]
     [ApiController]
     public class CustomerController : ControllerBase
     {
-        private readonly IMediator mediator;
+        private readonly IMediator _mediator;
 
         public CustomerController(IMediator mediator)
         {
-            this.mediator = mediator;
+            _mediator = mediator;
         }
-        
 
         [HttpPost]
-        public async Task<ActionResult<int>> Create(CreateCustomerCommand command)
+        public async Task<ActionResult<Result<int>>> Create([FromBody] CreateCustomerCommand command)
         {
-            var result = await mediator.Send(command);
-            return Ok(result);
+            var result = await _mediator.Send(command);
+            return Ok(Result<int>.Success(result, "Customer created successfully.", 201));
+        }
+
+        [HttpGet("all")]
+        public async Task<ActionResult<Result<IEnumerable<CustomerDTO>>>> GetAll()
+        {
+            var result = await _mediator.Send(new GetAllCustomersQuery());
+            return Ok(Result<IEnumerable<CustomerDTO>>.Success(result));
         }
 
         [HttpGet]
-        public async Task<ActionResult<IEnumerable<CustomerDTO>>> GetAll()
+        public async Task<ActionResult<Result<PagedResult<CustomerDTO>>>> GetPaged([FromQuery] GetCustomersWithPaginationQuery query)
         {
-            var result = await mediator.Send(new GetAllCustomersQuery());
-            return Ok(result);
-        }
-
-        [HttpPut("{id:int}")]
-        public async Task<ActionResult> Update(int id, UpdateCustomerCommand command)
-        {
-            if (id != command.Id)
-                return BadRequest("Id in URL does not match Id in request body.");
-            var result = await mediator.Send(command);
-            if (!result)
-                return NotFound("Customer not found.");
-            return Ok("Customer updated successfully.");
-        }
-
-        [HttpDelete("{id:int}")]
-        public async Task<IActionResult> Delete(int id)
-        {
-            var result = await mediator.Send(new DeleteCustomerCommand(id));
-            if (!result)
-                return NotFound("Customer not found.");
-            return Ok("Customer deleted successfully.");
-        }
-
-        [HttpPost("{id:int}/restore")]
-        public async Task<IActionResult> Restore(int id)
-        {
-            Console.WriteLine($"Restoring Customer with ID: {id}");
-            var result = await mediator.Send(new RestoreCustomerCommand(id));
-            if (!result)
-                return NotFound($"Customer with ID {id} not found in DB or logic failed.");
-            return Ok("Customer restored successfully.");
+            var result = await _mediator.Send(query);
+            return Ok(Result<PagedResult<CustomerDTO>>.Success(result));
         }
 
         [HttpGet("search")]
-        public async Task<IActionResult> GetCustomer([FromQuery] int? id, [FromQuery] string? name) {
-
+        public async Task<ActionResult<Result<CustomerDTO>>> GetCustomer([FromQuery] int? id, [FromQuery] string? name)
+        {
             var query = new GetCustomerByIdOrNameQuery { Id = id, Name = name };
-            var result = await mediator.Send(query);
+            var result = await _mediator.Send(query);
+            return Ok(Result<CustomerDTO>.Success(result));
+        }
 
-            if (result == null) return NotFound("This Customer Not Found");
-            return Ok(result);
+        [HttpPut("{id:int}")]
+        public async Task<ActionResult<Result<bool>>> Update(int id, [FromBody] UpdateCustomerCommand command)
+        {
+            if (id != command.Id)
+            {
+                return BadRequest(Result<bool>.Failure("Id in URL does not match Id in request body."));
+            }
+
+            var result = await _mediator.Send(command);
+            return Ok(Result<bool>.Success(result, "Customer updated successfully."));
+        }
+
+        [HttpDelete("{id:int}")]
+        public async Task<ActionResult<Result<bool>>> Delete(int id)
+        {
+            var result = await _mediator.Send(new DeleteCustomerCommand(id));
+            return Ok(Result<bool>.Success(result, "Customer deleted successfully."));
+        }
+
+        [HttpPost("{id:int}/restore")]
+        public async Task<ActionResult<Result<bool>>> Restore(int id)
+        {
+            var result = await _mediator.Send(new RestoreCustomerCommand(id));
+            return Ok(Result<bool>.Success(result, "Customer restored successfully."));
         }
     }
 }

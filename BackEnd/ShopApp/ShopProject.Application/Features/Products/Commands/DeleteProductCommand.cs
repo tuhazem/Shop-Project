@@ -1,36 +1,39 @@
-﻿using MediatR;
+using MediatR;
 using ShopProject.Application.Common.Interfaces;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
+using ShopProject.Domain.Entities;
+using ShopProject.Domain.Exceptions;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace ShopProject.Application.Features.Products.Commands
 {
-    public record DeleteProductCommand(int id) : IRequest<bool>;
+    public record DeleteProductCommand(int Id) : IRequest<bool>;
 
     public class DeleteProductCommandHandler : IRequestHandler<DeleteProductCommand, bool>
     {
-        private readonly IApplicationDbContext context;
+        private readonly IApplicationDbContext _context;
+        private readonly ICacheService _cacheService;
 
-        public DeleteProductCommandHandler(IApplicationDbContext context)
+        public DeleteProductCommandHandler(IApplicationDbContext context, ICacheService cacheService)
         {
-            this.context = context;
+            _context = context;
+            _cacheService = cacheService;
         }
 
         public async Task<bool> Handle(DeleteProductCommand request, CancellationToken cancellationToken)
         {
-            var result = await context.Products.FindAsync(request.id);
-            if(result == null)
+            var result = await _context.Products.FindAsync(new object[] { request.Id }, cancellationToken);
+            if (result == null)
             {
-                return false;
+                throw new NotFoundException(nameof(Product), request.Id);
             }
 
-            context.Products.Remove(result);
-            await context.SaveChangesAsync(cancellationToken);
+            _context.Products.Remove(result);
+            await _context.SaveChangesAsync(cancellationToken);
+
+            await _cacheService.RemoveByPrefixAsync("products_", cancellationToken);
+
             return true;
         }
     }
 }
-

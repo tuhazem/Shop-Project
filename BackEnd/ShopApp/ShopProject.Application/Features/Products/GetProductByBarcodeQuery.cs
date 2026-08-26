@@ -1,11 +1,10 @@
-﻿using AutoMapper;
+using AutoMapper;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using ShopProject.Application.Common.Interfaces;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
+using ShopProject.Domain.Entities;
+using ShopProject.Domain.Exceptions;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace ShopProject.Application.Features.Products
@@ -14,31 +13,37 @@ namespace ShopProject.Application.Features.Products
 
     public class GetProductByBarcodeHandler : IRequestHandler<GetProductByBarcodeQuery, ProductBarcodeDTO>
     {
-        private readonly IUnitOfWork uow;
-        private readonly IMapper mapper;
-        public GetProductByBarcodeHandler(IUnitOfWork uow, IMapper mapper)
+        private readonly IUnitOfWork _uow;
+
+        public GetProductByBarcodeHandler(IUnitOfWork uow)
         {
-            this.uow = uow;
-            this.mapper = mapper;
+            _uow = uow;
         }
+
         public async Task<ProductBarcodeDTO> Handle(GetProductByBarcodeQuery request, CancellationToken cancellationToken)
         {
-            var product = await uow.Products.GetQueryable()
-                .FirstOrDefaultAsync(p => p.Barcode == request.Barcode, cancellationToken);
-
-
-
-            if (product == null) throw new Exception("Product not found");
-
-            if (product.Stock <= 0)
+            if (string.IsNullOrWhiteSpace(request.Barcode))
             {
-                throw new Exception($"{product.Name} is Out of Stock!");
+                throw new BadRequestException("Barcode must not be empty.");
             }
-            
 
-            return mapper.Map<ProductBarcodeDTO>(product);
+            var product = await _uow.Products.GetQueryable()
+                .AsNoTracking()
+                .FirstOrDefaultAsync(p => p.Barcode == request.Barcode.Trim(), cancellationToken);
+
+            if (product == null)
+            {
+                throw new NotFoundException(nameof(Product), request.Barcode);
+            }
+
+            return new ProductBarcodeDTO
+            {
+                Id = product.Id,
+                Name = product.Name,
+                Price = product.Price,
+                Stock = product.Stock,
+                Barcode = product.Barcode
+            };
         }
     }
-
-
 }

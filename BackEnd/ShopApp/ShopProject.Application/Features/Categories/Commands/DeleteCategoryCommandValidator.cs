@@ -1,9 +1,4 @@
-﻿using FluentValidation;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+using FluentValidation;
 
 namespace ShopProject.Application.Features.Categories.Commands
 {
@@ -11,8 +6,8 @@ namespace ShopProject.Application.Features.Categories.Commands
     {
         public DeleteCategoryCommandValidator()
         {
-            RuleFor(c => c.id)
-                .NotEmpty().GreaterThan(0);
+            RuleFor(c => c.Id)
+                .GreaterThan(0).WithMessage("Valid Category Id is required.");
         }
     }
 }

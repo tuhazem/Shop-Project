@@ -1,37 +1,41 @@
-﻿using MediatR;
+using MediatR;
 using ShopProject.Application.Common.Interfaces;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
+using ShopProject.Domain.Entities;
+using ShopProject.Domain.Exceptions;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace ShopProject.Application.Features.Discount.Queries
 {
-    public record GetDiscountByIdQuery(int id) : IRequest<DiscountDto>;
+    public record GetDiscountByIdQuery(int Id) : IRequest<DiscountDto>;
 
     public class GetDiscountByIdQueryHandler : IRequestHandler<GetDiscountByIdQuery, DiscountDto>
     {
-        private readonly IUnitOfWork uow;
+        private readonly IUnitOfWork _uow;
 
-        public GetDiscountByIdQueryHandler(IUnitOfWork _uow)
+        public GetDiscountByIdQueryHandler(IUnitOfWork uow)
         {
-            uow = _uow;
+            _uow = uow;
         }
 
         public async Task<DiscountDto> Handle(GetDiscountByIdQuery request, CancellationToken cancellationToken)
         {
-            var discount = await uow.Discount.GetByIdAsync(request.id);
-            if (discount == null) return null;
+            var discount = await _uow.Discount.GetByIdAsync(request.Id, cancellationToken);
+            if (discount == null)
+            {
+                throw new NotFoundException(nameof(Discount), request.Id);
+            }
 
             return new DiscountDto
             {
+                Id = discount.Id,
                 Code = discount.Code,
-                Percentage = discount.Precentage,
+                Percentage = discount.Percentage,
                 ExpiryDate = discount.ExpiryDate,
-                IsActive = discount.Active
+                IsActive = discount.Active,
+                MaxUsageCount = discount.MaxUsageCount,
+                CurrentUsageCount = discount.CurrentUsageCount
             };
-
         }
     }
 }

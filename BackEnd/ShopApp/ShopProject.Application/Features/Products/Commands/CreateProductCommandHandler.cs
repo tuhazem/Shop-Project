@@ -1,37 +1,39 @@
-﻿using MediatR;
+using MediatR;
 using ShopProject.Application.Common.Interfaces;
 using ShopProject.Domain.Entities;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace ShopProject.Application.Features.Products.Commands
 {
     public class CreateProductCommandHandler : IRequestHandler<CreateProductCommand, int>
     {
-        private readonly IApplicationDbContext context;
+        private readonly IApplicationDbContext _context;
+        private readonly ICacheService _cacheService;
 
-        public CreateProductCommandHandler(IApplicationDbContext context)
+        public CreateProductCommandHandler(IApplicationDbContext context, ICacheService cacheService)
         {
-            this.context = context;
+            _context = context;
+            _cacheService = cacheService;
         }
 
         public async Task<int> Handle(CreateProductCommand request, CancellationToken cancellationToken)
         {
             var entity = new Product
             {
-                Name = request.Name,
-                Description = request.Description,
+                Name = request.Name.Trim(),
+                Description = request.Description?.Trim() ?? string.Empty,
                 Price = request.Price,
                 CategoryId = request.CategoryId,
                 Stock = request.Stock,
-                Barcode = request.Barcode
+                Barcode = request.Barcode?.Trim() ?? string.Empty
             };
 
-            context.Products.Add(entity);
-            await context.SaveChangesAsync(cancellationToken);
+            await _context.Products.AddAsync(entity, cancellationToken);
+            await _context.SaveChangesAsync(cancellationToken);
+
+            await _cacheService.RemoveByPrefixAsync("products_", cancellationToken);
+
             return entity.Id;
         }
     }

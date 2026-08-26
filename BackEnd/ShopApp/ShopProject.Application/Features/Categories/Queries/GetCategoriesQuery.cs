@@ -1,12 +1,10 @@
-﻿using AutoMapper;
+using AutoMapper;
 using AutoMapper.QueryableExtensions;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using ShopProject.Application.Common.Interfaces;
-using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace ShopProject.Application.Features.Categories.Queries
@@ -15,19 +13,26 @@ namespace ShopProject.Application.Features.Categories.Queries
 
     public class GetCategoriesQueryHandler : IRequestHandler<GetCategoriesQuery, List<CategoryDTO>>
     {
-        private readonly IApplicationDbContext context;
-        private readonly IMapper mapper;
+        private readonly IApplicationDbContext _context;
+        private readonly IMapper _mapper;
+        private readonly ICacheService _cacheService;
 
-        public GetCategoriesQueryHandler(IApplicationDbContext context , IMapper mapper)
+        public GetCategoriesQueryHandler(IApplicationDbContext context, IMapper mapper, ICacheService cacheService)
         {
-            this.context = context;
-            this.mapper = mapper;
+            _context = context;
+            _mapper = mapper;
+            _cacheService = cacheService;
         }
 
         public async Task<List<CategoryDTO>> Handle(GetCategoriesQuery request, CancellationToken cancellationToken)
         {
-            return await context.Categories.Include(p=>p.Products).ProjectTo<CategoryDTO>(mapper.ConfigurationProvider)
-                .ToListAsync(cancellationToken);
+            return await _cacheService.GetOrCreateAsync("categories_all", async () =>
+            {
+                return await _context.Categories
+                    .AsNoTracking()
+                    .ProjectTo<CategoryDTO>(_mapper.ConfigurationProvider)
+                    .ToListAsync(cancellationToken);
+            }, cancellationToken: cancellationToken);
         }
     }
 }

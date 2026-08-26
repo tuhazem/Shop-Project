@@ -1,46 +1,47 @@
-﻿using MediatR;
+using MediatR;
 using Microsoft.EntityFrameworkCore;
 using ShopProject.Application.Common.Interfaces;
-using System;
-using System.Collections.Generic;
+using ShopProject.Domain.Entities;
+using ShopProject.Domain.Exceptions;
 using System.Linq;
-using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace ShopProject.Application.Features.Categories.Commands
 {
-    public record DeleteCategoryCommand(int id) : IRequest;
-
+    public record DeleteCategoryCommand(int Id) : IRequest;
 
     public class DeleteCategoryCommandHandler : IRequestHandler<DeleteCategoryCommand>
     {
-        private readonly IApplicationDbContext context;
+        private readonly IApplicationDbContext _context;
+        private readonly ICacheService _cacheService;
 
-        public DeleteCategoryCommandHandler(IApplicationDbContext context)
+        public DeleteCategoryCommandHandler(IApplicationDbContext context, ICacheService cacheService)
         {
-            this.context = context;
+            _context = context;
+            _cacheService = cacheService;
         }
 
         public async Task Handle(DeleteCategoryCommand request, CancellationToken cancellationToken)
         {
-            var category = await context.Categories.Include(p => p.Products)
-                .FirstOrDefaultAsync(c => c.Id == request.id, cancellationToken);
+            var category = await _context.Categories
+                .Include(p => p.Products)
+                .FirstOrDefaultAsync(c => c.Id == request.Id, cancellationToken);
 
-            if(category == null)
+            if (category == null)
             {
-                throw new Exception("Category not found");
-            }
-             
-            if(category.Products.Any())
-            {
-                throw new Exception("Category has products, cannot be deleted");
+                throw new NotFoundException(nameof(Category), request.Id);
             }
 
-            context.Categories.Remove(category);
-            await context.SaveChangesAsync(cancellationToken);
+            if (category.Products.Any())
+            {
+                throw new BadRequestException("Category contains active products and cannot be deleted.");
+            }
+
+            _context.Categories.Remove(category);
+            await _context.SaveChangesAsync(cancellationToken);
+
+            await _cacheService.RemoveAsync("categories_all", cancellationToken);
         }
     }
-    
-
-
 }

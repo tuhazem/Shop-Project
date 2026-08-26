@@ -1,51 +1,48 @@
-﻿using MediatR;
-using Microsoft.AspNetCore.Http;
+using MediatR;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using ShopProject.Application.Common.Models;
+using ShopProject.Application.Features.Discount;
 using ShopProject.Application.Features.Discount.Commands;
 using ShopProject.Application.Features.Discount.Queries;
+using System.Collections.Generic;
+using System.Threading.Tasks;
 
 namespace ShopProject.API.Controllers
 {
+    [Authorize]
     [Route("api/[controller]")]
     [ApiController]
     public class DiscountController : ControllerBase
     {
-        private readonly IMediator mediator;
+        private readonly IMediator _mediator;
 
         public DiscountController(IMediator mediator)
         {
-            this.mediator = mediator;
+            _mediator = mediator;
         }
 
-        [HttpGet]
-        public async Task<IActionResult> GetAll()
+        [Authorize(Roles = "Admin")]
+        [HttpPost]
+        public async Task<ActionResult<Result<int>>> CreateDiscount([FromBody] CreateDiscountCommand command)
         {
+            var result = await _mediator.Send(command);
+            return Ok(Result<int>.Success(result, "Discount created successfully.", 201));
+        }
 
-            var result = await mediator.Send(new GetAllDiscountQuery());
-            return Ok(result);
+        [Authorize(Roles = "Admin")]
+        [HttpGet]
+        public async Task<ActionResult<Result<IEnumerable<DiscountDto>>>> GetAllDiscounts()
+        {
+            var result = await _mediator.Send(new GetAllDiscountQuery());
+            return Ok(Result<IEnumerable<DiscountDto>>.Success(result));
         }
 
         [HttpGet("{id:int}")]
-        public async Task<IActionResult> GetById(int id)
+        public async Task<ActionResult<Result<DiscountDto>>> GetDiscountById(int id)
         {
-            var result = await mediator.Send(new GetDiscountByIdQuery(id));
-            if (result == null)
-            {
-                return NotFound();
-            }
-            return Ok(result);
+            var result = await _mediator.Send(new GetDiscountByIdQuery(id));
+            return Ok(Result<DiscountDto>.Success(result));
         }
-
-        [HttpPost]
-        public async Task<IActionResult> Create([FromBody] CreateDiscountCommand command) {
-
-            if (!ModelState.IsValid)
-            {
-             return BadRequest(ModelState);
-            }
-            var id = await mediator.Send(command);
-            return CreatedAtAction(nameof(GetById), new { id = id }, null);
-        }
-
     }
 }

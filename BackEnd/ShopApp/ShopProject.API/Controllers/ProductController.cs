@@ -1,95 +1,80 @@
-﻿using MediatR;
+using MediatR;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using ShopProject.Application.Common.Models;
 using ShopProject.Application.Features.Products;
 using ShopProject.Application.Features.Products.Commands;
-using Swashbuckle.AspNetCore.SwaggerUI;
+using System.Collections.Generic;
+using System.Threading.Tasks;
 
 namespace ShopProject.API.Controllers
 {
-    //[Authorize]
     [Route("api/[controller]")]
     [ApiController]
     public class ProductController : ControllerBase
     {
-        private readonly IMediator mediator;
+        private readonly IMediator _mediator;
 
         public ProductController(IMediator mediator)
         {
-            this.mediator = mediator;
+            _mediator = mediator;
         }
 
-        //[Authorize(Roles = "Admin")]
-        [HttpPost]
-        public async Task<ActionResult<int>> Create(CreateProductCommand command)
-        {
-
-            var result = await mediator.Send(command);
-            return Ok(result);
-        }
-
-        
         [HttpGet]
-        public async Task<ActionResult<PaginatedList<ProductDTO>>> GetAll([FromQuery] GetProductsWithPaginationQuery query)
+        public async Task<ActionResult<Result<PagedResult<ProductDTO>>>> GetAll([FromQuery] GetProductsWithPaginationQuery query)
         {
-            return await mediator.Send(query);
+            var result = await _mediator.Send(query);
+            return Ok(Result<PagedResult<ProductDTO>>.Success(result));
         }
 
-
-        [HttpDelete("{id:int}")]
-        public async Task<ActionResult<bool>> DeleteProduct(int id)
+        [HttpGet("all")]
+        public async Task<ActionResult<Result<IEnumerable<ProductShortDto>>>> GetAllSimple()
         {
-            var result = await mediator.Send(new DeleteProductCommand(id));
-            if (!result)
-            {
-                return NotFound();
-            }
-            return Ok(result);
+            var result = await _mediator.Send(new GetAllProductQuery());
+            return Ok(Result<IEnumerable<ProductShortDto>>.Success(result));
         }
-
 
         [HttpGet("{id:int}")]
-        public async Task<ActionResult<ProductDTO>> GetProductById(int id)
+        public async Task<ActionResult<Result<ProductDTO>>> GetProductById(int id)
         {
-
-            var result = await mediator.Send(new GetProductByIdQuery(id));
-            if (result == null)
-            {
-                return NotFound();
-            }
-            return Ok(result);
-        }
-
-        [HttpPut("{id:int}")]
-        public async Task<ActionResult<bool>> UpdateProductById(int id, UpdateProductCommand command)
-        {
-            if (id != command.Id)
-            {
-                return BadRequest();
-            }
-        
-            var result = await mediator.Send(command);
-            
-            if (!result) {
-                return NotFound();
-            }
-            return NoContent();
+            var result = await _mediator.Send(new GetProductByIdQuery(id));
+            return Ok(Result<ProductDTO>.Success(result));
         }
 
         [HttpGet("barcode/{barcode}")]
-        public async Task<ActionResult<ProductDTO>> GetProductByBarcode(string barcode)
+        public async Task<ActionResult<Result<ProductBarcodeDTO>>> GetProductByBarcode(string barcode)
         {
-            
-            if (string.IsNullOrEmpty(barcode)) { 
-                return BadRequest(new { Message = "BarCode Is Empty." });
+            var result = await _mediator.Send(new GetProductByBarcodeQuery(barcode));
+            return Ok(Result<ProductBarcodeDTO>.Success(result));
+        }
+
+        [Authorize(Roles = "Admin")]
+        [HttpPost]
+        public async Task<ActionResult<Result<int>>> Create([FromBody] CreateProductCommand command)
+        {
+            var result = await _mediator.Send(command);
+            return Ok(Result<int>.Success(result, "Product created successfully.", 201));
+        }
+
+        [Authorize(Roles = "Admin")]
+        [HttpPut("{id:int}")]
+        public async Task<ActionResult<Result<bool>>> UpdateProductById(int id, [FromBody] UpdateProductCommand command)
+        {
+            if (id != command.Id)
+            {
+                return BadRequest(Result<bool>.Failure("Id in URL does not match Id in request body."));
             }
-            var result = await mediator.Send(new GetProductByBarcodeQuery(barcode));
-            return Ok(result);
 
+            var result = await _mediator.Send(command);
+            return Ok(Result<bool>.Success(result, "Product updated successfully."));
         }
 
-
+        [Authorize(Roles = "Admin")]
+        [HttpDelete("{id:int}")]
+        public async Task<ActionResult<Result<bool>>> DeleteProduct(int id)
+        {
+            var result = await _mediator.Send(new DeleteProductCommand(id));
+            return Ok(Result<bool>.Success(result, "Product deleted successfully."));
         }
+    }
 }

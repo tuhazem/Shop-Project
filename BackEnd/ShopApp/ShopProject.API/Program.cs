@@ -2,118 +2,146 @@ using FluentValidation;
 using MediatR;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
 using ShopProject.API.Exceptions;
+using ShopProject.Application.Common.Behaviors;
 using ShopProject.Application.Common.Interfaces;
 using ShopProject.Application.Common.Mapping;
-using ShopProject.Application.Features.Products.Commands.Behavior;
 using ShopProject.Domain.Entities;
 using ShopProject.Infrastructure;
 using ShopProject.Infrastructure.Hubs;
 using ShopProject.Infrastructure.Implementations;
 using ShopProject.Infrastructure.Persistence;
 using ShopProject.Infrastructure.Services;
-using System.Data;
 using System.Text;
-
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddDbContext<ApplicationDbContext>(option =>
-option.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection"))
+// Database Context
+builder.Services.AddDbContext<ApplicationDbContext>(options =>
+    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection"))
 );
-
 
 builder.Services.AddScoped<IApplicationDbContext>(provider =>
-provider.GetRequiredService<ApplicationDbContext>()
+    provider.GetRequiredService<ApplicationDbContext>()
 );
 
+// Caching Services
+builder.Services.AddMemoryCache();
+builder.Services.AddSingleton<ICacheService, CacheService>();
+
+// AutoMapper
 builder.Services.AddAutoMapper(cfg =>
 {
     cfg.AddMaps(typeof(MappingProfile).Assembly);
 });
 
+// MediatR & Pipeline Behaviors
 builder.Services.AddMediatR(cfg =>
 {
     cfg.RegisterServicesFromAssembly(typeof(IApplicationDbContext).Assembly);
-    cfg.AddBehavior(typeof(IPipelineBehavior<,>) , typeof(ValidationBehavior<,>));
+    cfg.AddBehavior(typeof(IPipelineBehavior<,>), typeof(LoggingBehavior<,>));
+    cfg.AddBehavior(typeof(IPipelineBehavior<,>), typeof(PerformanceBehavior<,>));
+    cfg.AddBehavior(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
 });
 
+// FluentValidation
 builder.Services.AddValidatorsFromAssembly(typeof(IApplicationDbContext).Assembly);
 
-builder.Services.AddScoped<IAuthService, AuthService>();
+// Application & Infrastructure Services
 builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
-builder.Services.AddTransient(typeof(IPipelineBehavior<,>) , typeof(ValidationBehavior<,>));
-builder.Services.AddSignalR();
+builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IStockNotificationService, StockNotificationService>();
-
-
-builder.Services.AddControllers().AddJsonOptions(options =>
-{
-
-    options.JsonSerializerOptions.ReferenceHandler = System.Text.Json.Serialization.ReferenceHandler.IgnoreCycles;
-});
-// Add services to the container.
-// Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
-builder.Services.AddOpenApi();
-QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
 builder.Services.AddScoped<IExcelService, ExcelService>();
 
+// SignalR
+builder.Services.AddSignalR();
+
+// Controllers & JSON Serialization
+builder.Services.AddControllers().AddJsonOptions(options =>
+{
+    options.JsonSerializerOptions.ReferenceHandler = System.Text.Json.Serialization.ReferenceHandler.IgnoreCycles;
+});
+
+// OpenAPI / Swagger
+builder.Services.AddOpenApi();
+QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
+
+// Exception Handling
 builder.Services.AddExceptionHandler<CustomExceptionHandler>();
 builder.Services.AddProblemDetails();
 
-builder.Services.AddCors(options => {
-    options.AddPolicy("AllowAngular", policy => {
-        policy.AllowAnyHeader().AllowAnyMethod().WithOrigins("http://localhost:4200");
+// CORS Configuration for Angular & Frontend Clients
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("AllowFrontend", policy =>
+    {
+        policy.WithOrigins("http://localhost:4200", "http://localhost:3000")
+              .AllowAnyHeader()
+              .AllowAnyMethod()
+              .AllowCredentials();
     });
 });
 
+// Identity Configuration
+builder.Services.AddIdentity<ApplicationUser, IdentityRole>(options =>
+{
+    options.Password.RequireDigit = true;
+    options.Password.RequireLowercase = true;
+    options.Password.RequireUppercase = true;
+    options.Password.RequireNonAlphanumeric = false;
+    options.Password.RequiredLength = 6;
+})
+.AddEntityFrameworkStores<ApplicationDbContext>()
+.AddDefaultTokenProviders();
 
-builder.Services.AddIdentity<ApplicationUser, IdentityRole>(
-    options =>
-    { 
-    
-        options.Password.RequireDigit = true;
-        options.Password.RequireLowercase = true;
-        options.Password.RequireUppercase = true;
+// JWT Authentication Configuration
+var jwtSettings = builder.Configuration.GetSection("JWT");
+var key = Encoding.UTF8.GetBytes(jwtSettings["Key"] ?? "DefaultSuperSecretKey1234567890!");
 
-    })
-    .AddEntityFrameworkStores<ApplicationDbContext>();
-
-var JwtSettings = builder.Configuration.GetSection("JWT");
-var key = Encoding.UTF8.GetBytes(JwtSettings["Key"]!);
-
-builder.Services.AddAuthentication(
-    options =>
+builder.Services.AddAuthentication(options =>
+{
+    options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
+    options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
+})
+.AddJwtBearer(options =>
+{
+    options.RequireHttpsMetadata = false;
+    options.SaveToken = true;
+    options.TokenValidationParameters = new TokenValidationParameters
     {
-        options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
-        options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
-    })
-    .AddJwtBearer(options =>
+        ValidateIssuerSigningKey = true,
+        ValidateIssuer = true,
+        ValidateAudience = true,
+        ValidateLifetime = true,
+        ValidIssuer = jwtSettings["Issuer"],
+        ValidAudience = jwtSettings["Audience"],
+        IssuerSigningKey = new SymmetricSecurityKey(key),
+        ClockSkew = TimeSpan.Zero
+    };
+
+    // Support SignalR Token from query string
+    options.Events = new JwtBearerEvents
     {
-        options.RequireHttpsMetadata = false;
-        options.SaveToken = false;
-        options.TokenValidationParameters = new TokenValidationParameters
+        OnMessageReceived = context =>
         {
-            ValidateIssuerSigningKey = true,
-            ValidateIssuer = true,
-            ValidateAudience = true,
-            ValidateLifetime = true,
-            ValidIssuer = JwtSettings["Issuer"],
-            ValidAudience = JwtSettings["Audience"],
-            IssuerSigningKey = new SymmetricSecurityKey(key)
-        };
-    });
+            var accessToken = context.Request.Query["access_token"];
+            var path = context.HttpContext.Request.Path;
+            if (!string.IsNullOrEmpty(accessToken) && path.StartsWithSegments("/r/stockHub"))
+            {
+                context.Token = accessToken;
+            }
+            return Task.CompletedTask;
+        }
+    };
+});
 
 var app = builder.Build();
 
-
 app.UseHttpsRedirection();
 
-// Configure the HTTP request pipeline.
+// OpenAPI in development
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
@@ -123,7 +151,7 @@ if (app.Environment.IsDevelopment())
     });
 }
 
-app.UseCors("AllowAngular");
+app.UseCors("AllowFrontend");
 
 app.UseExceptionHandler();
 
@@ -132,17 +160,25 @@ app.UseAuthorization();
 
 app.MapControllers();
 
-
+// Database Seeding
 using (var scope = app.Services.CreateScope())
 {
     var services = scope.ServiceProvider;
-    var userManager = services.GetRequiredService<UserManager<ApplicationUser>>();
-    var roleManager = services.GetRequiredService<RoleManager<IdentityRole>>();
-
-    await ContextSeed.SeedRolesAsync(roleManager);
-    await ContextSeed.SeedAdminAsync(userManager);
+    try
+    {
+        var roleManager = services.GetRequiredService<RoleManager<IdentityRole>>();
+        var userManager = services.GetRequiredService<UserManager<ApplicationUser>>();
+        await ContextSeed.SeedRolesAsync(roleManager);
+        await ContextSeed.SeedAdminAsync(userManager);
+    }
+    catch (Exception ex)
+    {
+        var logger = services.GetRequiredService<ILogger<Program>>();
+        logger.LogError(ex, "An error occurred while seeding the database.");
+    }
 }
 
+// SignalR Hub Endpoint
 app.MapHub<StockHub>("/r/stockHub");
-app.Run();
 
+app.Run();

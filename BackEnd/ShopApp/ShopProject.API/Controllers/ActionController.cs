@@ -1,47 +1,38 @@
-﻿﻿using AutoMapper;
-using ClosedXML.Excel;
 using MediatR;
-using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using QuestPDF.Fluent;
-using QuestPDF.Helpers;
-using QuestPDF.Infrastructure;
 using ShopProject.Application.Common.Interfaces;
-using ShopProject.Application.Features.Orders;
 using ShopProject.Application.Features.Products;
-using ShopProject.Domain.Entities;
-using ShopProject.Infrastructure.Implementations;
+using System;
+using System.Threading.Tasks;
 
 namespace ShopProject.API.Controllers
 {
+    [Authorize]
     [Route("api/[controller]")]
     [ApiController]
     public class ActionController : ControllerBase
     {
-        private readonly IMediator mediator;
-        private readonly IUnitOfWork uow;
+        private readonly IMediator _mediator;
+        private readonly IUnitOfWork _uow;
+        private readonly IExcelService _excelService;
 
-        private readonly IMapper mapper;
-
-        public ActionController(IMediator _mediator, IExcelService _excelService, IUnitOfWork uow, IMapper mapper)
+        public ActionController(IMediator mediator, IExcelService excelService, IUnitOfWork uow)
         {
-            mediator = _mediator;
-            ExcelService = _excelService;
-            this.uow = uow;
-            this.mapper = mapper;
+            _mediator = mediator;
+            _excelService = excelService;
+            _uow = uow;
         }
 
-        public IExcelService ExcelService { get; }
-
+        [Authorize(Roles = "Admin")]
         [HttpGet("download-inventory")]
         public async Task<IActionResult> DownloadInventory()
         {
-            var products = await mediator.Send(new GetAllProductQuery());
+            var products = await _mediator.Send(new GetAllProductQuery());
+            var fileContent = _excelService.GenerateProductsReport(products);
 
-            var fileContent = ExcelService.GenerateProductsReport(products);
-
-            string fileName = $"Inventory_{DateTime.Now:yyyyMMdd}.xlsx";
+            string fileName = $"Inventory_{DateTime.UtcNow:yyyyMMdd_HHmm}.xlsx";
             return File(
                 fileContent,
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -49,22 +40,20 @@ namespace ShopProject.API.Controllers
             );
         }
 
-        [HttpGet("order-invoice/{orderId}")]
+        [HttpGet("order-invoice/{orderId:int}")]
         public async Task<IActionResult> DownloadInvoice(int orderId)
         {
-            var order = await uow.Orders.GetQueryable()
+            var order = await _uow.Orders.GetQueryable()
                 .Include(o => o.Customer)
+                .Include(o => o.Discount)
                 .Include(o => o.OrderItems)
                     .ThenInclude(oi => oi.Product)
                 .FirstOrDefaultAsync(o => o.Id == orderId);
 
-            if (order == null) return NotFound();
+            if (order == null) return NotFound(new { Message = $"Order with ID {orderId} not found." });
 
-            var pdfFile = ExcelService.GeneratePdfInvoice(order);
-
+            var pdfFile = _excelService.GeneratePdfInvoice(order);
             return File(pdfFile, "application/pdf", $"Invoice_{orderId}.pdf");
         }
-
-
     }
 }

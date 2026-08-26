@@ -1,37 +1,39 @@
-﻿using MediatR;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
 using ShopProject.Application.Common.Interfaces;
-using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace ShopProject.Application.Features.Products
 {
-    public record GetAllProductQuery : IRequest<IEnumerable<ProdctShortDTO>>;
+    public record GetAllProductQuery : IRequest<IEnumerable<ProductShortDto>>;
 
-    public class GetAllProductHandler : IRequestHandler<GetAllProductQuery, IEnumerable<ProdctShortDTO>>
+    public class GetAllProductHandler : IRequestHandler<GetAllProductQuery, IEnumerable<ProductShortDto>>
     {
-        private readonly IUnitOfWork uow;
+        private readonly IUnitOfWork _uow;
 
         public GetAllProductHandler(IUnitOfWork uow)
         {
-            this.uow = uow;
+            _uow = uow;
         }
 
-        public async Task<IEnumerable<ProdctShortDTO>> Handle(GetAllProductQuery request, CancellationToken cancellationToken)
+        public async Task<IEnumerable<ProductShortDto>> Handle(GetAllProductQuery request, CancellationToken cancellationToken)
         {
-            var products = await uow.Products.GetAllAsync();
-            return products.Select(p => new ProdctShortDTO
-            {
-                Name = p.Name,
-                Price = p.Price,
-                Stock = p.Stock,
-                
-            });
+            var products = await _uow.Products.GetQueryable()
+                .AsNoTracking()
+                .OrderBy(p => p.Name)
+                .Select(p => new ProductShortDto
+                {
+                    Id = p.Id,
+                    Name = p.Name,
+                    Price = p.Price,
+                    Stock = p.Stock
+                })
+                .ToListAsync(cancellationToken);
+
+            return products;
         }
     }
-
-
-
 }

@@ -1,8 +1,5 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace ShopProject.Application.Common.Models
 {
@@ -15,5 +12,18 @@ namespace ShopProject.Application.Common.Models
         public List<string>? Roles { get; set; }
         public string? Token { get; set; }
         public DateTime ExpiresOn { get; set; }
+        public string? RefreshToken { get; set; }
+        public DateTime? RefreshTokenExpiration { get; set; }
+    }
+
+    public class RefreshTokenRequest
+    {
+        public string? Token { get; set; }
+        public string? RefreshToken { get; set; }
+    }
+
+    public class RevokeTokenRequest
+    {
+        public string? Token { get; set; }
     }
 }

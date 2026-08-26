@@ -1,11 +1,9 @@
-﻿using AutoMapper;
 using MediatR;
+using Microsoft.EntityFrameworkCore;
 using ShopProject.Application.Common.Interfaces;
 using ShopProject.Domain.Entities;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
+using ShopProject.Domain.Exceptions;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace ShopProject.Application.Features.Customers.Queries
@@ -16,38 +14,49 @@ namespace ShopProject.Application.Features.Customers.Queries
         public string? Name { get; set; }
     }
 
-
     public class GetCustomerByIdOrNameHandler : IRequestHandler<GetCustomerByIdOrNameQuery, CustomerDTO>
     {
-        private readonly IUnitOfWork uow;
-        private readonly IMapper mapper;
+        private readonly IUnitOfWork _uow;
 
-        public GetCustomerByIdOrNameHandler(IUnitOfWork uow , IMapper mapper)
+        public GetCustomerByIdOrNameHandler(IUnitOfWork uow)
         {
-            this.uow = uow;
-            this.mapper = mapper;
+            _uow = uow;
         }
+
         public async Task<CustomerDTO> Handle(GetCustomerByIdOrNameQuery request, CancellationToken cancellationToken)
         {
-
-            Customer customer = null;
+            Customer? customer = null;
 
             if (request.Id.HasValue)
             {
-
-                customer = await uow.Customers.GetByIdAsync(request.Id.Value);
+                customer = await _uow.Customers.GetByIdAsync(request.Id.Value, cancellationToken);
             }
-            else if (!string.IsNullOrEmpty(request.Name)) {
-
-                customer = await uow.Customers.FindAsync(c => c.Name.Contains(request.Name));
+            else if (!string.IsNullOrWhiteSpace(request.Name))
+            {
+                var name = request.Name.Trim();
+                customer = await _uow.Customers.GetQueryable()
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(c => c.Name.Contains(name), cancellationToken);
+            }
+            else
+            {
+                throw new BadRequestException("Either Customer Id or Name must be provided.");
             }
 
             if (customer == null)
-                return null!;
+            {
+                throw new NotFoundException(nameof(Customer), request.Id.HasValue ? (object)request.Id.Value : (object)request.Name!);
+            }
 
-            return mapper.Map<CustomerDTO>(customer);
-
+            return new CustomerDTO
+            {
+                Id = customer.Id,
+                Name = customer.Name,
+                Phone = customer.Phone,
+                Email = customer.Email,
+                Balance = customer.Balance,
+                IsDeleted = customer.IsDeleted
+            };
         }
     }
-
 }

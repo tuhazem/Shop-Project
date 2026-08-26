@@ -1,11 +1,10 @@
-﻿using AutoMapper;
+using AutoMapper;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using ShopProject.Application.Common.Interfaces;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
+using ShopProject.Domain.Entities;
+using ShopProject.Domain.Exceptions;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace ShopProject.Application.Features.Categories.Commands
@@ -16,30 +15,33 @@ namespace ShopProject.Application.Features.Categories.Commands
         public string Name { get; init; } = string.Empty;
     }
 
-    public class UpdateCategoryCommandHandler : IRequestHandler<UpdateCategoryCommand , bool>
+    public class UpdateCategoryCommandHandler : IRequestHandler<UpdateCategoryCommand, bool>
     {
-        private readonly IApplicationDbContext context;
-        private readonly IMapper mapper;
+        private readonly IApplicationDbContext _context;
+        private readonly IMapper _mapper;
+        private readonly ICacheService _cacheService;
 
-        public UpdateCategoryCommandHandler(IApplicationDbContext context , IMapper mapper)
+        public UpdateCategoryCommandHandler(IApplicationDbContext context, IMapper mapper, ICacheService cacheService)
         {
-            this.context = context;
-            this.mapper = mapper;
+            _context = context;
+            _mapper = mapper;
+            _cacheService = cacheService;
         }
 
         public async Task<bool> Handle(UpdateCategoryCommand request, CancellationToken cancellationToken)
         {
-            var entity = await context.Categories.FirstOrDefaultAsync(c => c.Id == request.Id, cancellationToken);
+            var entity = await _context.Categories.FirstOrDefaultAsync(c => c.Id == request.Id, cancellationToken);
 
             if (entity == null)
             {
-               throw new Exception("Category not found");
+                throw new NotFoundException(nameof(Category), request.Id);
             }
 
-            mapper.Map(request, entity);
-            await context.SaveChangesAsync(cancellationToken);
-            return true;
+            _mapper.Map(request, entity);
+            await _context.SaveChangesAsync(cancellationToken);
 
+            await _cacheService.RemoveAsync("categories_all", cancellationToken);
+            return true;
         }
     }
 }
