@@ -18,9 +18,8 @@ env:
   DOTNET_VERSION: '9.0.x'
   SOLUTION_PATH: 'BackEnd/ShopApp/ShopProject.sln'
   TEST_PROJECT_PATH: 'BackEnd/ShopApp/ShopApp.Application.Tests/ShopApp.Application.Tests.csproj'
-  DOCKER_CONTEXT: 'BackEnd/ShopApp'
+  APP_DIR: 'BackEnd/ShopApp'
   REGISTRY: 'ghcr.io'
-  IMAGE_NAME: '${{ github.repository }}-api'
 
 jobs:
   # ==========================================
@@ -93,7 +92,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          images: ${{ env.REGISTRY }}/${{ github.repository }}-api
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
             type=sha,format=short,prefix=sha-
@@ -103,8 +102,8 @@ jobs:
       - name: 🚀 Build and Push Multi-Stage Docker Image
         uses: docker/build-push-action@v5
         with:
-          context: ${{ env.DOCKER_CONTEXT }}
-          file: ${{ env.DOCKER_CONTEXT }}/Dockerfile
+          context: ${{ env.APP_DIR }}
+          file: ${{ env.APP_DIR }}/Dockerfile
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
