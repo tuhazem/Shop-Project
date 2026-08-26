@@ -54,21 +54,14 @@ jobs:
         run: dotnet build ${{ env.SOLUTION_PATH }} -c Release --no-restore --warnaserror
 
       - name: 🧪 Execute Unit & Concurrency Tests
-        run: >
-          dotnet test ${{ env.TEST_PROJECT_PATH }}
-          -c Release
-          --no-build
-          --verbosity normal
-          --collect:"XPlat Code Coverage"
-          --results-directory ./TestResults
-          --logger "trx;LogFileName=test_results.trx"
+        run: dotnet test ${{ env.TEST_PROJECT_PATH }} -c Release --no-build --verbosity normal --logger "trx;LogFileName=test_results.trx"
 
       - name: 📊 Upload Test Results Artifact
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: test-results
-          path: ./TestResults
+          path: ./BackEnd/ShopApp/ShopApp.Application.Tests/TestResults
 
   # ==========================================
   # 2. CD Stage: Containerize & Push (Main Only)

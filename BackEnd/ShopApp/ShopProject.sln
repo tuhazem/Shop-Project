@@ -11,6 +11,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ShopProject.Infrastructure"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ShopProject.API", "ShopProject.API\ShopProject.API.csproj", "{936C1F75-D93D-48A2-B599-A0BF98E8B12E}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ShopApp.Application.Tests", "ShopApp.Application.Tests\ShopApp.Application.Tests.csproj", "{8B8B575A-31A3-4B64-ABB5-96EA7C33D97E}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -69,6 +71,18 @@ Global
 		{936C1F75-D93D-48A2-B599-A0BF98E8B12E}.Release|x64.Build.0 = Release|Any CPU
 		{936C1F75-D93D-48A2-B599-A0BF98E8B12E}.Release|x86.ActiveCfg = Release|Any CPU
 		{936C1F75-D93D-48A2-B599-A0BF98E8B12E}.Release|x86.Build.0 = Release|Any CPU
+		{8B8B575A-31A3-4B64-ABB5-96EA7C33D97E}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{8B8B575A-31A3-4B64-ABB5-96EA7C33D97E}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{8B8B575A-31A3-4B64-ABB5-96EA7C33D97E}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{8B8B575A-31A3-4B64-ABB5-96EA7C33D97E}.Debug|x64.Build.0 = Debug|Any CPU
+		{8B8B575A-31A3-4B64-ABB5-96EA7C33D97E}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{8B8B575A-31A3-4B64-ABB5-96EA7C33D97E}.Debug|x86.Build.0 = Debug|Any CPU
+		{8B8B575A-31A3-4B64-ABB5-96EA7C33D97E}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{8B8B575A-31A3-4B64-ABB5-96EA7C33D97E}.Release|Any CPU.Build.0 = Release|Any CPU
+		{8B8B575A-31A3-4B64-ABB5-96EA7C33D97E}.Release|x64.ActiveCfg = Release|Any CPU
+		{8B8B575A-31A3-4B64-ABB5-96EA7C33D97E}.Release|x64.Build.0 = Release|Any CPU
+		{8B8B575A-31A3-4B64-ABB5-96EA7C33D97E}.Release|x86.ActiveCfg = Release|Any CPU
+		{8B8B575A-31A3-4B64-ABB5-96EA7C33D97E}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
